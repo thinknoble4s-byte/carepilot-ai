@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CarePilot AI — MVP Architecture (as built)</title>
+<style>
+  :root {
+    --bg: #f7f6f3; --card: #ffffff; --ink: #1d2230; --muted: #5b6272; --line: #dcdad4;
+    --accent: #1f6f8b; --accent-soft: #e3f0f4; --ai: #7a4fb3; --ai-soft: #f0e9f9;
+    --rule: #2e7d4f; --rule-soft: #e5f3ea; --warn: #a8551b; --warn-soft: #fbeee3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171d; --card: #1c2029; --ink: #e6e8ee; --muted: #9aa1b1; --line: #313745;
+      --accent: #6cb8d4; --accent-soft: #1d3540; --ai: #b996e8; --ai-soft: #2d2440;
+      --rule: #6fc493; --rule-soft: #1d3527; --warn: #e5a06b; --warn-soft: #3b2a1c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1060px; margin: 0 auto; padding: 40px 24px 80px; }
+  header { border-bottom: 1px solid var(--line); padding-bottom: 20px; margin-bottom: 28px; }
+  h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 44px 0 12px; padding-top: 8px; }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  p { margin: 8px 0; }
+  .sub { color: var(--muted); margin: 0; }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 10px;
+    background: var(--accent-soft); color: var(--accent); margin-right: 6px; font-weight: 600; }
+  nav { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 18px; margin: 20px 0; }
+  nav ol { margin: 4px 0; padding-left: 20px; columns: 2; }
+  nav a { color: var(--accent); text-decoration: none; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 18px 0; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .stat b { display: block; font-size: 24px; color: var(--accent); }
+  .stat span { color: var(--muted); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin: 14px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } nav ol { columns: 1; } }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; background: var(--card); }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  code { font: 13px ui-monospace, Consolas, monospace; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+  .ai { color: var(--ai); font-weight: 600; } .rule { color: var(--rule); font-weight: 600; }
+  .note { border-left: 4px solid var(--warn); background: var(--warn-soft); padding: 10px 14px; border-radius: 6px; margin: 14px 0; }
+  .diagram { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 14px 0; overflow-x: auto; }
+  svg { display: block; width: 100%; height: auto; min-width: 760px; }
+  svg text { fill: var(--ink); font: 13px system-ui, sans-serif; }
+  svg .t-muted { fill: var(--muted); font-size: 11.5px; }
+  svg .t-head { font-weight: 700; font-size: 13.5px; }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .zone { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 6 5; }
+  svg .b-aws { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+  svg .b-ai { fill: var(--ai-soft); stroke: var(--ai); stroke-width: 1.5; }
+  svg .b-rule { fill: var(--rule-soft); stroke: var(--rule); stroke-width: 1.5; }
+  svg .b-warn { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.5; }
+  svg .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+  svg .arrow-ai { stroke: var(--ai); stroke-width: 1.6; fill: none; marker-end: url(#ah-ai); }
+  svg .dash { stroke-dasharray: 5 4; }
+  ol.flow { padding-left: 22px; } ol.flow li { margin: 6px 0; }
+  footer { margin-top: 50px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
+  @media print { body { background: #fff; } .diagram, .card, nav, .stat { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>CarePilot AI — MVP Architecture</h1>
+  <p class="sub">The architecture as built in the <code>carepilot-ai</code> repository (main @ 28a308c, 30 Nov 2026). It covers follow-up and continuity of care for cancer survivors. Demo profile, synthetic data only.</p>
+  <p style="margin-top:10px"><span class="tag">AWS ap-south-1</span><span class="tag">React + Vite</span><span class="tag">FastAPI on Lambda</span><span class="tag">PostgreSQL 16</span><span class="tag">Sarvam AI</span></p>
+</header>
+
+<div class="stats">
+  <div class="stat"><b>123</b><span>API endpoints (FastAPI)</span></div>
+  <div class="stat"><b>29</b><span>backend domain modules</span></div>
+  <div class="stat"><b>34</b><span>database tables, 20 migrations</span></div>
+  <div class="stat"><b>~380</b><span>automated tests in 26 test files</span></div>
+  <div class="stat"><b>3</b><span>roles: coordinator, oncologist, chief</span></div>
+</div>
+
+<nav>
+  <strong>Contents</strong>
+  <ol>
+    <li><a href="#principles">Design principles</a></li>
+    <li><a href="#deploy">Deployment architecture</a></li>
+    <li><a href="#layers">Logical layers</a></li>
+    <li><a href="#modules">Backend modules</a></li>
+    <li><a href="#ai">Where AI is used, and where it is not</a></li>
+    <li><a href="#flows">Key flows</a></li>
+    <li><a href="#data">Data model</a></li>
+    <li><a href="#safety">Safety and integrity mechanisms</a></li>
+    <li><a href="#build">Build, test and deploy</a></li>
+    <li><a href="#gaps">Demo profile vs production</a></li>
+  </ol>
+</nav>
+
+<h2 id="principles">1. Design principles</h2>
+<div class="grid2">
+  <div class="card"><h3>Rules decide, AI only reads</h3><p>Gap checks, card states, triage tiers (Red / Amber / Green) and routing are plain deterministic code. AI only transcribes, translates, tags or sorts into a fixed label set. When the AI is unsure, slow or fails, the result counts as a health concern and the case goes to a person.</p></div>
+  <div class="card"><h3>No model writes a sentence</h3><p>Every message sent or spoken is an approved template or a library line with its values filled in (<code>messaging.py</code>, <code>voice_script.py</code>). The agent cannot write its own words.</p></div>
+  <div class="card"><h3>A person in the loop</h3><p>A handover stops all automated sends until a named person closes it with a reason. The clinical gates (coordinator, then the doctor's explicit Urgent/Routine choice, then the instruction) each have a deadline that escalates to a named cover.</p></div>
+  <div class="card"><h3>Everything is audited</h3><p>Each action and its audit row commit in one transaction. A database trigger hash-chains the audit ledger. A blocked send is kept and shown just like a sent one.</p></div>
+</div>
+
+<h2 id="deploy">2. Deployment architecture</h2>
+<p>One AWS CDK stack (<code>infra/carepilot_infra/stack.py</code>) in <b>ap-south-1</b>. It is serverless and costs almost nothing when idle. The database is off by default and switches itself off when nobody uses it.</p>
+<div class="diagram">
+<svg viewBox="0 0 1000 560" role="img" aria-label="Deployment diagram">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+    <marker id="ah-ai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--ai)"/></marker>
+  </defs>
+
+  <!-- User -->
+  <rect class="box" x="20" y="200" width="170" height="120" rx="10"/>
+  <text class="t-head" x="105" y="228" text-anchor="middle">Browser</text>
+  <text x="105" y="250" text-anchor="middle">React 18 SPA</text>
+  <text class="t-muted" x="105" y="270" text-anchor="middle">"Viewing as" switcher</text>
+  <text class="t-muted" x="105" y="286" text-anchor="middle">sets the X-User header</text>
+  <text class="t-muted" x="105" y="302" text-anchor="middle">WhatsApp + phone simulators</text>
+
+  <!-- AWS zone -->
+  <rect class="zone" x="240" y="20" width="520" height="520" rx="14"/>
+  <text class="t-head" x="260" y="46">AWS account · ap-south-1 (Mumbai)</text>
+
+  <rect class="b-aws" x="270" y="70" width="210" height="86" rx="10"/>
+  <text class="t-head" x="375" y="96" text-anchor="middle">S3 static website</text>
+  <text x="375" y="116" text-anchor="middle">frontend/dist (Vite build)</text>
+  <text class="t-muted" x="375" y="136" text-anchor="middle">+ config.json { apiUrl }</text>
+
+  <rect class="b-aws" x="270" y="210" width="210" height="110" rx="10"/>
+  <text class="t-head" x="375" y="236" text-anchor="middle">Lambda Function URL</text>
+  <text x="375" y="256" text-anchor="middle">FastAPI + Mangum</text>
+  <text class="t-muted" x="375" y="276" text-anchor="middle">Python 3.12 · arm64 · 512 MB</text>
+  <text class="t-muted" x="375" y="292" text-anchor="middle">20 s timeout · no VPC</text>
+  <text class="t-muted" x="375" y="308" text-anchor="middle">auth NONE · CORS *</text>
+
+  <rect class="b-aws" x="540" y="210" width="200" height="110" rx="10"/>
+  <text class="t-head" x="640" y="236" text-anchor="middle">RDS PostgreSQL 16</text>
+  <text x="640" y="256" text-anchor="middle">db.t4g.micro · 20 GB gp3</text>
+  <text class="t-muted" x="640" y="276" text-anchor="middle">encrypted · single-AZ</text>
+  <text class="t-muted" x="640" y="292" text-anchor="middle">public subnet (demo)</text>
+  <text class="t-muted" x="640" y="308" text-anchor="middle">off by default</text>
+
+  <rect class="b-aws" x="270" y="380" width="210" height="70" rx="10"/>
+  <text class="t-head" x="375" y="405" text-anchor="middle">EventBridge Scheduler</text>
+  <text class="t-muted" x="375" y="424" text-anchor="middle">idle check every 30 min · nightly stop 21:00</text>
+  <text class="t-muted" x="375" y="439" text-anchor="middle">optional weekday start 06:30 IST</text>
+
+  <rect class="b-aws" x="540" y="380" width="200" height="70" rx="10"/>
+  <text class="t-head" x="640" y="405" text-anchor="middle">DbIdleStop Lambda</text>
+  <text class="t-muted" x="640" y="424" text-anchor="middle">stops the DB after 60 min</text>
+  <text class="t-muted" x="640" y="439" text-anchor="middle">with no API invocations</text>
+
+  <rect class="box" x="270" y="475" width="470" height="50" rx="10"/>
+  <text x="505" y="497" text-anchor="middle">CloudWatch Logs (14 days) · AWS Budgets alert (US$30/month: 80% actual, 100% forecast)</text>
+  <text class="t-muted" x="505" y="514" text-anchor="middle">VPC: 2 AZs, public subnets only, no NAT gateway</text>
+
+  <!-- Sarvam -->
+  <rect class="b-ai" x="800" y="150" width="180" height="230" rx="10"/>
+  <text class="t-head" x="890" y="178" text-anchor="middle">Sarvam AI API</text>
+  <text x="890" y="206" text-anchor="middle">Saaras v3</text>
+  <text class="t-muted" x="890" y="222" text-anchor="middle">speech to text</text>
+  <text x="890" y="250" text-anchor="middle">Mayura v1</text>
+  <text class="t-muted" x="890" y="266" text-anchor="middle">translation</text>
+  <text x="890" y="294" text-anchor="middle">sarvam-105b</text>
+  <text class="t-muted" x="890" y="310" text-anchor="middle">tag / sort / draft</text>
+  <text x="890" y="338" text-anchor="middle">Bulbul v3</text>
+  <text class="t-muted" x="890" y="354" text-anchor="middle">text to speech (cached)</text>
+
+  <!-- arrows -->
+  <path class="arrow" d="M190,235 C230,200 240,130 268,118"/>
+  <text class="t-muted" x="200" y="150">1. load app</text>
+  <path class="arrow" d="M190,265 L268,265"/>
+  <text class="t-muted" x="196" y="256">2. JSON API</text>
+  <path class="arrow" d="M480,265 L538,265"/>
+  <text class="t-muted" x="486" y="256">psycopg</text>
+  <path class="arrow-ai" d="M480,230 C620,170 700,170 798,200"/>
+  <text class="t-muted" x="600" y="168">HTTPS, key stays on the server</text>
+  <path class="arrow" d="M480,415 L538,415"/>
+  <path class="arrow dash" d="M640,380 L640,322"/>
+  <text class="t-muted" x="648" y="356">stop if idle</text>
+  <path class="arrow dash" d="M440,380 C470,350 520,330 560,322"/>
+  <text class="t-muted" x="280" y="356">nightly stop / optional start</text>
+  <text class="t-muted" x="486" y="284">+ start</text>
+</svg>
+</div>
+<p class="sub">The frontend finds the API through <code>config.json</code>, which is written at deploy time. For local development it falls back to <code>http://localhost:8000/</code>. The Sarvam key exists only in the Lambda environment. Without a key, a simulated provider (<code>ai.Fake</code>) takes its place, and tests and offline demos use that.</p>
+
+<h2 id="layers">3. Logical layers</h2>
+<div class="diagram">
+<svg viewBox="0 0 1000 420" role="img" aria-label="Logical layers">
+  <defs>
+    <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+  </defs>
+  <rect class="box" x="20" y="16" width="960" height="78" rx="10"/>
+  <text class="t-head" x="36" y="40">Presentation · frontend/src (React)</text>
+  <text x="36" y="62">Coordinator: Workspace · Triage Room · Patient journey · Intake &amp; verification · Audit trail · Care Plan</text>
+  <text x="36" y="82">Oncologist: Needs my decision · Triage Room · Patient journey · Audit trail · Care Plan       Chief: Performance Indicators</text>
+
+  <rect class="box" x="20" y="112" width="960" height="52" rx="10"/>
+  <text class="t-head" x="36" y="136">API · backend/app/main.py</text>
+  <text x="300" y="136">123 routes · one DB transaction per request · auth.py (X-User) · errors.py maps domain errors to HTTP</text>
+  <text class="t-muted" x="300" y="154">handler.py: Mangum adapter for Lambda Function URL events · local: uvicorn / scripts/local_demo.py</text>
+
+  <rect class="b-rule" x="20" y="182" width="470" height="148" rx="10"/>
+  <text class="t-head" x="36" y="206">Deterministic domain (plain rules)</text>
+  <text x="36" y="228">importer · consent · plan · states · rules (07:00) · agent (07:30)</text>
+  <text x="36" y="248">messaging (send-guard + outbox) · gateway (inbound)</text>
+  <text x="36" y="268">handover (Gates 1–3) · tasks · help_tasks · urgent_calls · booking</text>
+  <text x="36" y="288">test_cycle · triage_rules · triage_router · voice_escalation</text>
+  <text x="36" y="308">policy (signed-off config) · clock (demo date) · audit</text>
+
+  <rect class="b-ai" x="510" y="182" width="230" height="148" rx="10"/>
+  <text class="t-head" x="526" y="206">AI boundary</text>
+  <text x="526" y="228">ai.py: Sarvam / Fake provider</text>
+  <text x="526" y="248">voice_sorter.py (UC1-V V6)</text>
+  <text class="t-muted" x="526" y="272">retries, timeouts and</text>
+  <text class="t-muted" x="526" y="288">output validators; any failure</text>
+  <text class="t-muted" x="526" y="304">takes the safe path</text>
+
+  <rect class="box" x="760" y="182" width="220" height="148" rx="10"/>
+  <text class="t-head" x="776" y="206">Read side</text>
+  <text x="776" y="228">views · worklist</text>
+  <text x="776" y="248">timeline · programme</text>
+  <text x="776" y="268">triage_criteria</text>
+  <text class="t-muted" x="776" y="292">read only, no decisions;</text>
+  <text class="t-muted" x="776" y="308">KPIs are aggregates only</text>
+
+  <rect class="b-aws" x="20" y="348" width="960" height="56" rx="10"/>
+  <text class="t-head" x="36" y="372">Data · PostgreSQL 16 (db/migrations 001–020)</text>
+  <text x="36" y="392">34 tables · hash-chained audit_ledger (trigger) · versioned config_versions · audio_blob / tts_cache for voice · seed data in backend/app/seed_data</text>
+</svg>
+</div>
+
+<h2 id="modules">4. Backend modules</h2>
+<table>
+  <tr><th>Area</th><th>Modules</th><th>Responsibility</th></tr>
+  <tr><td>Records &amp; plan</td><td><code>importer</code> <code>consent</code> <code>plan</code> <code>states</code> <code>patients</code></td><td>CSV register and appointment import with an exceptions list, consent scopes, plan confirmation with two identifiers, order cards, guarded card state transitions, patient status (Active / Paused / Agent off).</td></tr>
+  <tr><td>Daily loop</td><td><code>rules</code> <code>agent</code> <code>messaging</code> <code>gateway</code></td><td>07:00 gap check (G0 not booked by T-7, G1 missed item), the 07:30 constrained agent run, the send-guard and outbox, inbound replies (buttons, text, voice notes) with replay protection.</td></tr>
+  <tr><td>Human safety path</td><td><code>handover</code> <code>tasks</code> <code>help_tasks</code> <code>urgent_calls</code> <code>proposals</code></td><td>Handovers and Gates 1–3, tasks with owner, cover and deadline, HELP / "can't come" requests, "call the patient today", AI-drafted proposals awaiting the coordinator.</td></tr>
+  <tr><td>Self-booking</td><td><code>booking</code></td><td>WhatsApp button booking, "Booked elsewhere", four-slot offer for "Please help me book".</td></tr>
+  <tr><td>Test cycle</td><td><code>test_cycle</code></td><td>Due → Booked → Completed → Report received → Report verified. Outside report matching scored by plain rules (name, MRN, test, threshold 95, Shadow / Live routing).</td></tr>
+  <tr><td>Voice triage</td><td><code>triage</code> <code>triage_router</code> <code>triage_rules</code> <code>triage_criteria</code></td><td>Health message → automated call → Red / Amber / Green by plain rules → Doctor on Duty / coordinator actions, family PDF, SBAR card, closing summary.</td></tr>
+  <tr><td>Voice escalation (UC1-V)</td><td><code>voice_escalation</code> <code>voice_script</code> <code>voice_sorter</code></td><td>Simulated outbound call for unbooked follow-ups. A fixed line library; the AI sorts each reply into one of 4 labels.</td></tr>
+  <tr><td>Platform</td><td><code>db</code> <code>audit</code> <code>policy</code> <code>clock</code> <code>auth</code> <code>reference</code> <code>seed</code> <code>errors</code></td><td>Per-request connections, audit writes, signed-off config, the demo clock, the synthetic users, demo reset and the scenario data sets.</td></tr>
+  <tr><td>Read side</td><td><code>views</code> <code>worklist</code> <code>timeline</code> <code>programme</code></td><td>Workspace, worklist statuses, patient journey with sources and origin gaps, Care Plan and performance indicators.</td></tr>
+</table>
+
+<h2 id="ai">5. Where AI is used, and where it is not</h2>
+<table>
+  <tr><th>Step</th><th>Who decides</th><th>Model</th><th>If it fails or is unsure</th></tr>
+  <tr><td>Voice note to text, and translation</td><td class="ai">AI</td><td>Saaras v3, Mayura v1</td><td>Handover to a person</td></tr>
+  <tr><td>"Does this mention a health matter?" (UC2a)</td><td class="ai">AI, yes/no only</td><td>sarvam-105b</td><td>Counted as <b>yes</b>: handover and send block</td></tr>
+  <tr><td>Tag a health message from fixed lists (triage router)</td><td class="ai">AI tags</td><td>sarvam-105b</td><td>The fixed 12 questions are asked</td></tr>
+  <tr><td>Read one spoken triage answer</td><td class="rule">Word lists first</td><td>Model only when the lists cannot read it; its value is checked</td><td>Re-ask once, then unknown</td></tr>
+  <tr><td>Red / Amber / Green tier</td><td class="rule">Plain rules</td><td>none</td><td>Not applicable</td></tr>
+  <tr><td>UC1-V reply sorter (4 labels)</td><td class="ai">AI</td><td>sarvam-105b</td><td>HEALTH_CONCERN: the script stops and a person takes over</td></tr>
+  <tr><td>Proposal draft for a non-health reply</td><td class="ai">AI draft</td><td>sarvam-105b</td><td>The coordinator approves or rejects; nothing changes without approval</td></tr>
+  <tr><td>Spoken lines on the call</td><td class="rule">Fixed library</td><td>Bulbul v3 voices the line only</td><td>Cached audio is used</td></tr>
+  <tr><td>Gaps, reminders, card states, bookings, report routing, deadlines</td><td class="rule">Plain rules</td><td>none</td><td>Not applicable</td></tr>
+</table>
+<p class="sub">Validators reject any severity, cause or diagnosis in model output. The demo bar has a <b>Sarvam on/off</b> switch to show the fallback path.</p>
+
+<h2 id="flows">6. Key flows</h2>
+
+<h3>6.1 Daily loop: gap → reminder → reply</h3>
+<div class="diagram">
+<svg viewBox="0 0 1000 170" role="img" aria-label="Daily loop">
+  <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+  <g>
+    <rect class="b-rule" x="10" y="40" width="150" height="80" rx="10"/>
+    <text class="t-head" x="85" y="68" text-anchor="middle">07:00 gap check</text>
+    <text class="t-muted" x="85" y="88" text-anchor="middle">rules.py · G0 / G1</text>
+    <text class="t-muted" x="85" y="104" text-anchor="middle">gap_event (idempotent)</text>
+
+    <rect class="b-rule" x="200" y="40" width="160" height="80" rx="10"/>
+    <text class="t-head" x="280" y="68" text-anchor="middle">07:30 agent run</text>
+    <text class="t-muted" x="280" y="88" text-anchor="middle">consent · Active · agent on</text>
+    <text class="t-muted" x="280" y="104" text-anchor="middle">no handover · policy · template</text>
+
+    <rect class="b-rule" x="400" y="40" width="150" height="80" rx="10"/>
+    <text class="t-head" x="475" y="68" text-anchor="middle">Send-guard</text>
+    <text class="t-muted" x="475" y="88" text-anchor="middle">messaging.py</text>
+    <text class="t-muted" x="475" y="104" text-anchor="middle">outbox: sent or blocked</text>
+
+    <rect class="box" x="590" y="40" width="150" height="80" rx="10"/>
+    <text class="t-head" x="665" y="68" text-anchor="middle">WhatsApp simulator</text>
+    <text class="t-muted" x="665" y="88" text-anchor="middle">Kannada / Hindi /</text>
+    <text class="t-muted" x="665" y="104" text-anchor="middle">English / Tamil / Telugu</text>
+
+    <rect class="b-warn" x="780" y="20" width="210" height="130" rx="10"/>
+    <text class="t-head" x="885" y="44" text-anchor="middle">Gateway (inbound)</text>
+    <text class="t-muted" x="885" y="66" text-anchor="middle">Button → card update, no AI</text>
+    <text class="t-muted" x="885" y="84" text-anchor="middle">HELP → coordinator task</text>
+    <text class="t-muted" x="885" y="102" text-anchor="middle">Voice / text → Sarvam:</text>
+    <text class="t-muted" x="885" y="118" text-anchor="middle">health → triage or handover</text>
+    <text class="t-muted" x="885" y="134" text-anchor="middle">not health → proposal</text>
+  </g>
+  <path d="M160,80 L198,80" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah3)"/>
+  <path d="M360,80 L398,80" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah3)"/>
+  <path d="M550,80 L588,80" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah3)"/>
+  <path d="M740,80 L778,80" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah3)"/>
+</svg>
+</div>
+<p class="sub">A gap that fails a check becomes <code>blocked</code> with a reason code (held_no_consent, held_not_active, held_agent_off, held_template_missing) and is checked again on the next run. The database allows one reminder per gap.</p>
+
+<h3>6.2 Human safety path (handover)</h3>
+<ol class="flow">
+  <li><b>Opened</b> by a free-text health reply, HELP, an AI failure or the coordinator. The fixed acknowledgement is sent, and every other automated send is blocked.</li>
+  <li><b>Gate 1, coordinator:</b> send to the doctor, call first, or nothing clinical.</li>
+  <li><b>Gate 2, doctor:</b> explicit Urgent or Routine. Nothing is pre-selected and there is no AI suggestion. Urgent creates a "call the patient today" task (owner deadline 16:00, cover deadline 18:00).</li>
+  <li><b>Gate 3, instruction:</b> creates a "Doctor-requested visit" order card and a booking message.</li>
+  <li><b>Close:</b> only by a named person, with a reason. Follow-up then resumes. Deadlines are counted in working days and escalate to the named cover.</li>
+</ol>
+
+<h3>6.3 Voice triage (MVP-lite v1.2)</h3>
+<ol class="flow">
+  <li>The router (<code>triage_router</code>) takes the model's tags and applies plain rules: health goes to a triage call, and a message that is clearly not about health gets one standard reply.</li>
+  <li>The acknowledgement is sent and a call is due within 2 minutes. The call asks the danger core first, then the modules for what the patient mentioned (8–16 questions, or the fixed 12). It stops at the first danger sign, and keypad 0 reaches a nurse.</li>
+  <li><code>triage_rules</code> gives Red, Amber or Green with "Why this tier" lines. Two unanswered calls give Red.</li>
+  <li><b>Red:</b> a family message with a one-page PDF and a facts-only note for the Doctor on Duty and the Senior Oncologist. <b>Amber:</b> an SBAR card and a 2-hour callback. <b>Green:</b> the doctor's signed sentence and a digest line.</li>
+  <li>The coordinator reviews (Confirm, Raise tier, Flag as wrong), and the Doctor on Duty acknowledges and closes with a 2-sentence summary.</li>
+</ol>
+<div class="note">The triage thresholds and the Tamil, Hindi and Telugu lines are <b>DRAFT_UNSIGNED</b> until Dr. Sekhar and a native speaker sign them off.</div>
+
+<h3>6.4 Other flows</h3>
+<div class="grid2">
+  <div class="card"><h3>Test cycle (UC2T v1.4)</h3><p>Lab or outside report → plain-rule identity score (name, MRN, test, date). A score of 95+ with all hard checks passing is <i>Report verified by the system</i>. Anything else goes to a coordinator "Verify outside report" task. The doctor sees the report and decides. CarePilot never shows or judges a result value.</p></div>
+  <div class="card"><h3>UC1-V voice escalation</h3><p>An unbooked follow-up raises an event (V1), and V2 is the only door to a call. The fixed script runs and the sorter labels each reply. A health concern or AI fault stops the script, books nothing, sets the send block and hands over to a person within 2 hours.</p></div>
+</div>
+
+<h2 id="data">7. Data model</h2>
+<table>
+  <tr><th>Group</th><th>Tables</th></tr>
+  <tr><td>Patients &amp; plan</td><td><code>patient</code> <code>consent</code> <code>care_plan</code> <code>order_card</code> <code>appointment</code> <code>import_batch</code> <code>import_exception</code></td></tr>
+  <tr><td>Loop &amp; messaging</td><td><code>gap_event</code> <code>outbox_message</code> <code>inbound_message</code> <code>audio_blob</code> <code>proposal</code></td></tr>
+  <tr><td>People &amp; tasks</td><td><code>app_user</code> <code>coordinator_task</code> <code>task_call_attempt</code> <code>handover</code> <code>call_log</code></td></tr>
+  <tr><td>Test cycle</td><td><code>test_report</code> <code>report_check</code> <code>report_review</code> <code>info_copy</code></td></tr>
+  <tr><td>Voice triage</td><td><code>triage_episode</code> <code>triage_document</code> <code>triage_history</code> <code>tts_cache</code></td></tr>
+  <tr><td>Voice escalation</td><td><code>voice_escalation</code> <code>voice_call</code> <code>voice_turn</code> <code>voice_slot</code> <code>voice_line</code></td></tr>
+  <tr><td>Platform</td><td><code>audit_ledger</code> (hash chain) <code>config_versions</code> (signed-off rules, policy, deadlines, templates) <code>demo_clock</code> <code>demo_setting</code></td></tr>
+</table>
+<p class="sub">Each demo data set (Use Case 1, 2a, 2b, 2c, 2T, Golden Path, voice triage, UC1-V) is loaded by <b>Reset demo</b> from <code>backend/app/seed_data/</code>. The differences between data sets are stored switches (<code>scenario_settings</code>), not separate code.</p>
+
+<h2 id="safety">8. Safety and integrity mechanisms</h2>
+<table>
+  <tr><th>Mechanism</th><th>Where</th></tr>
+  <tr><td>Each action and its audit row commit or roll back together</td><td><code>main.py</code>, <code>audit.py</code>, <code>errors.py</code></td></tr>
+  <tr><td>Append-only, hash-chained audit ledger, computed by a database trigger</td><td><code>db/migrations/001</code>, <code>002</code></td></tr>
+  <tr><td>Send-guard: approved templates only, consent required, blocked while a handover is open</td><td><code>messaging.py</code></td></tr>
+  <tr><td>Card states move only through <code>transition_card</code></td><td><code>states.py</code></td></tr>
+  <tr><td>Idempotency: one reminder per gap, replayed inbound event ids create nothing</td><td>DB constraints, <code>gateway.py</code></td></tr>
+  <tr><td>Fail-safe AI: unsure, slow or malformed output takes the safe path</td><td><code>ai.py</code>, <code>voice_sorter.py</code></td></tr>
+  <tr><td>Business logic reads the demo date, never the real date</td><td><code>clock.py</code></td></tr>
+  <tr><td>Signed-off, versioned config (autonomy policy, deadlines, templates, report routing)</td><td><code>policy.py</code>, <code>config_versions</code></td></tr>
+</table>
+
+<h2 id="build">9. Build, test and deploy</h2>
+<div class="grid2">
+  <div class="card"><h3>CI (GitHub Actions)</h3><p>On every push and PR: Postgres 16 service → <code>db/migrate.py</code> → <code>pytest tests</code> → <code>backend/build.py</code> → <code>npm run build</code> → <code>cdk synth</code> (no deploy).</p></div>
+  <div class="card"><h3>Deploy</h3><p><code>scripts/deploy.sh</code>: build the backend bundle and frontend, then <code>cdk deploy</code>, which prints the website and API URLs. Then <code>scripts/db.sh start</code> and <code>python db/migrate.py</code>.</p></div>
+  <div class="card"><h3>Local</h3><p><code>scripts/local_demo.py</code> runs the API with the real Sarvam if <code>SARVAM_API_KEY</code> is in <code>.env</code>, otherwise the simulated one. <code>npm run dev</code> runs the frontend.</p></div>
+  <div class="card"><h3>Test packs</h3><p>Per-use-case pytest suites, the pre-demo sorter pack (<code>scripts/predemo_pack.py</code>, 3-run repeat report) and the voice test pack with real clips (<code>scripts/voice_testpack*.py</code>).</p></div>
+</div>
+
+<h2 id="gaps">10. Demo profile vs production</h2>
+<div class="note">Security is deliberately deferred in this MVP. It runs on <b>synthetic data only</b>.</div>
+<table>
+  <tr><th>Area</th><th>MVP today</th><th>Needed before real patient data</th></tr>
+  <tr><td>Identity</td><td>No login; the X-User header picks a synthetic user</td><td>Real authentication (for example Cognito / hospital SSO) and role checks bound to the identity</td></tr>
+  <tr><td>Network</td><td>Postgres open on 5432 to the internet, public Function URL, CORS *</td><td>Private subnets, RDS Proxy or VPC Lambda, API Gateway + WAF, restricted origins</td></tr>
+  <tr><td>Secrets</td><td>DB password and Sarvam key in Lambda environment variables</td><td>Secrets Manager with rotation</td></tr>
+  <tr><td>Channels</td><td>WhatsApp and phone calls are simulated in the browser</td><td>WhatsApp Business API and a telephony provider, with webhooks into <code>gateway.py</code></td></tr>
+  <tr><td>Data</td><td>Single-AZ, 1-day backups, no deletion protection</td><td>Multi-AZ, longer retention, deletion protection, DPDP-compliant data handling</td></tr>
+  <tr><td>Clinical sign-off</td><td>Triage protocol DRAFT_UNSIGNED; report routing Live in the demo</td><td>Signed protocol and language lines; the pilot starts report routing in Shadow mode</td></tr>
+  <tr><td>Scheduling</td><td>07:00 and 07:30 runs triggered from the demo bar</td><td>Scheduled jobs (EventBridge → Lambda)</td></tr>
+</table>
+<p class="sub">The target design (Vertex AI as the general LLM, production security) is in <code>architecture/carepilot_technical_architecture_aws_sarvam_vertex.html</code>. This page describes what is built today.</p>
+
+<footer>CarePilot AI · MVP architecture as built · generated from the repository on 30 Nov 2026 · synthetic demo data only.</footer>
+</main>
+</body>
+</html>
