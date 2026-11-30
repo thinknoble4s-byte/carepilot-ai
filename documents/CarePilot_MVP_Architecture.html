@@ -39,7 +39,7 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin: 14px 0; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } nav ol { columns: 1; } }
-  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; background: var(--card); }
+  .tw { overflow-x: auto; } table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; background: var(--card); }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
   code { font: 13px ui-monospace, Consolas, monospace; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
@@ -70,6 +70,7 @@
 <header>
   <h1>CarePilot AI — MVP Architecture</h1>
   <p class="sub">The architecture as built in the <code>carepilot-ai</code> repository (main @ 28a308c, 30 Nov 2026). It covers follow-up and continuity of care for cancer survivors. Demo profile, synthetic data only.</p>
+  <p class="sub">Updated 30 Nov 2026: added section 11, Responsible AI and token management.</p>
   <p style="margin-top:10px"><span class="tag">AWS ap-south-1</span><span class="tag">React + Vite</span><span class="tag">FastAPI on Lambda</span><span class="tag">PostgreSQL 16</span><span class="tag">Sarvam AI</span></p>
 </header>
 
@@ -94,6 +95,7 @@
     <li><a href="#safety">Safety and integrity mechanisms</a></li>
     <li><a href="#build">Build, test and deploy</a></li>
     <li><a href="#gaps">Demo profile vs production</a></li>
+    <li><a href="#rai">Responsible AI and token management</a></li>
   </ol>
 </nav>
 
@@ -263,7 +265,7 @@
   <tr><td>Spoken lines on the call</td><td class="rule">Fixed library</td><td>Bulbul v3 voices the line only</td><td>Cached audio is used</td></tr>
   <tr><td>Gaps, reminders, card states, bookings, report routing, deadlines</td><td class="rule">Plain rules</td><td>none</td><td>Not applicable</td></tr>
 </table>
-<p class="sub">Validators reject any severity, cause or diagnosis in model output. The demo bar has a <b>Sarvam on/off</b> switch to show the fallback path.</p>
+<p class="sub">Validators reject any severity, cause or diagnosis in model output. The demo bar has a <b>Sarvam on/off</b> switch to show the fallback path. Section 11 gathers the responsible-AI controls and token management in one place.</p>
 
 <h2 id="flows">6. Key flows</h2>
 
@@ -380,6 +382,40 @@
   <tr><td>Scheduling</td><td>07:00 and 07:30 runs triggered from the demo bar</td><td>Scheduled jobs (EventBridge → Lambda)</td></tr>
 </table>
 <p class="sub">The target design (Vertex AI as the general LLM, production security) is in <code>architecture/carepilot_technical_architecture_aws_sarvam_vertex.html</code>. This page describes what is built today.</p>
+
+<h2 id="rai">11. Responsible AI and token management</h2>
+<p>This section gathers in one place what sections 1, 5, 6, 8 and 10 say about AI. Each control is marked <span class="rule">Built</span> (in the code today) or <span style="color:var(--warn);font-weight:600">Not built</span> (planned, or needed before real patient data).</p>
+
+<h3>11.1 Responsible AI controls</h3>
+<div class="tw"><table>
+  <tr><th>Principle</th><th>Control</th><th>Where</th><th>Status</th></tr>
+  <tr><td>Human oversight</td><td>AI never makes a clinical decision. The tier, gates, card states and routing are plain rules or a named person's explicit choice. Gate 2 (Urgent / Routine) has nothing pre-selected and no AI suggestion.</td><td><code>triage_rules.py</code>, <code>handover.py</code></td><td class="rule">Built</td></tr>
+  <tr><td>Narrow AI scope</td><td>The model answers one fixed yes/no question, tags from fixed lists, or picks one of four labels. It never writes a sentence that is sent or spoken; every message is an approved template or library line.</td><td><code>ai.py</code>, <code>voice_sorter.py</code>, <code>voice_script.py</code>, <code>messaging.py</code></td><td class="rule">Built</td></tr>
+  <tr><td>Fail safe</td><td>Unsure, slow, failed or malformed output counts as a health concern: handover to a person and the send block. The bias is towards yes, so a doubt reaches a human.</td><td><code>ai.py</code> (<code>validate_flag</code>), <code>voice_sorter.py</code></td><td class="rule">Built</td></tr>
+  <tr><td>Output guardrails</td><td>Validators reject extra JSON fields and any severity, urgency, risk, diagnosis, cause, triage, score or emergency wording in a draft. Intents come from a fixed list. Plain word checks around the sorter can only make the agent do less.</td><td><code>ai.py</code> (<code>validate_draft</code>, <code>FORBIDDEN</code>, <code>INTENTS</code>), <code>voice_sorter.py</code></td><td class="rule">Built</td></tr>
+  <tr><td>Transparency and traceability</td><td>Each AI result is stored with the model name, prompt version (for example <code>health-flag-v1</code>, <code>reply-draft-v1</code>), attempts and errors, and written to the hash-chained audit ledger. Triage shows "Why this tier" lines.</td><td><code>gateway.py</code>, <code>audit.py</code>, <code>triage.py</code></td><td class="rule">Built</td></tr>
+  <tr><td>Consent and autonomy</td><td>Automated messages only with the automated_messaging consent scope. A signed-off autonomy policy limits what the agent may do; "Agent off" routes all contact to a coordinator.</td><td><code>consent.py</code>, <code>agent.py</code>, <code>policy.py</code></td><td class="rule">Built</td></tr>
+  <tr><td>Testing for safety</td><td>Sorter test pack with 3 repeat runs, a negation pack, real voice clips, and a probe for every triage criteria line run through the real rules.</td><td><code>scripts/predemo_pack.py</code>, <code>tests/test_triage_criteria.py</code></td><td class="rule">Built</td></tr>
+  <tr><td>Language fairness</td><td>Templates in Hindi, Kannada, Tamil, Telugu and English. The sender refuses a language without an approved template rather than machine-translating.</td><td><code>message_templates.json</code>, <code>messaging.py</code></td><td class="rule">Built</td></tr>
+  <tr><td>Clinical sign-off</td><td>Triage thresholds and the Tamil, Hindi and Telugu lines are <b>DRAFT_UNSIGNED</b> until Dr. Sekhar and a native speaker sign them.</td><td><code>triage_rules.py</code></td><td style="color:var(--warn);font-weight:600">Not built</td></tr>
+  <tr><td>Privacy before the model</td><td>The target design replaces names, phone numbers, MRN and ABHA with placeholders before any chat-model call. Today transcripts go to Sarvam as they are, which is acceptable only on synthetic data.</td><td>target: <code>architecture/carepilot_technical_architecture_aws_sarvam_vertex.html</code></td><td style="color:var(--warn);font-weight:600">Not built</td></tr>
+  <tr><td>Ongoing monitoring</td><td>No dashboard yet for AI failure rate, fallback rate, or sorter drift on live traffic.</td><td>none</td><td style="color:var(--warn);font-weight:600">Not built</td></tr>
+</table></div>
+
+<h3>11.2 Token and cost management</h3>
+<div class="tw"><table>
+  <tr><th>Control</th><th>Detail</th><th>Where</th><th>Status</th></tr>
+  <tr><td>Per-call limits</td><td><code>temperature: 0</code> and <code>max_tokens: 300</code> on every chat call.</td><td><code>ai.py</code> (<code>Sarvam.chat</code>)</td><td class="rule">Built</td></tr>
+  <tr><td>Bounded retries</td><td>2 tries and a 10-second timeout, from signed-off settings. After that the safe path is taken; nothing loops.</td><td><code>seed_data/settings.json</code> (<code>"ai"</code>), <code>ai._tries</code></td><td class="rule">Built</td></tr>
+  <tr><td>No AI where a fact will do</td><td>Button taps, HELP, bookings, gap checks and routing never call a model. Spoken triage answers are read by word lists first; the model is asked only when the lists cannot read the answer.</td><td><code>gateway.py</code>, <code>booking.py</code>, <code>triage_rules.py</code></td><td class="rule">Built</td></tr>
+  <tr><td>Speech cache</td><td>Every spoken line is cached by a hash of model, voice, language and text, so each line is generated once.</td><td><code>ai.speak</code>, <code>tts_cache</code></td><td class="rule">Built</td></tr>
+  <tr><td>Short, fixed prompts</td><td>One question per call and a small fixed output: yes/no, one label, or a short JSON draft cut to 300 characters.</td><td><code>ai.py</code></td><td class="rule">Built</td></tr>
+  <tr><td>Kill switch</td><td>The Sarvam on/off setting stops all model calls; everything then takes the safe path.</td><td><code>demo_setting.sarvam_enabled</code></td><td class="rule">Built</td></tr>
+  <tr><td>Simulated provider</td><td>Tests, CI and offline demos use <code>ai.Fake</code>, so they spend no tokens.</td><td><code>ai.py</code></td><td class="rule">Built</td></tr>
+  <tr><td>Cost alert</td><td>AWS Budgets at US$30 a month (80% actual, 100% forecast). This covers AWS only, not Sarvam.</td><td><code>infra/carepilot_infra/stack.py</code></td><td class="rule">Built</td></tr>
+  <tr><td>Token usage logging</td><td>Record prompt and completion tokens and latency per call, next to the model and prompt version already stored.</td><td>planned in the target design</td><td style="color:var(--warn);font-weight:600">Not built</td></tr>
+  <tr><td>Spend caps and alerts for Sarvam</td><td>Per-day and monthly limits, and an alert, for Sarvam usage.</td><td>none</td><td style="color:var(--warn);font-weight:600">Not built</td></tr>
+</table></div>
 
 <footer>CarePilot AI · MVP architecture as built · generated from the repository on 30 Nov 2026 · synthetic demo data only.</footer>
 </main>
